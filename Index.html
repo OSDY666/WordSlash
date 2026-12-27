@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#0b1026" />
+<meta property="og:title" content="WordSlash — قطّاع الكلمات" />
+<meta property="og:description" content="لعبة تدريب كتابة سريعة بالكلمات المتساقطة، الكومبو، القنابل، والموجات." />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a1040'/%3E%3Ctext x='50%25' y='56%25' dominant-baseline='middle' text-anchor='middle' font-size='38'%3E%F0%9F%97%A1%EF%B8%8F%3C/text%3E%3C/svg%3E" />
+<title>WordSlash — قطّاع الكلمات</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root { --bg0:#0b1026; --bg1:#1a1040; --accent:#6c63ff; --gold:#ffcf4d; --green:#4ade80; --red:#ff5d6c; }
+  html, body { height: 100%; overflow: hidden; background: #05070f; font-family: "Segoe UI","Tahoma",system-ui,sans-serif; color:#fff; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #frame { position: relative; width: 100%; height: 100%; max-width: 820px; max-height: 100dvh;
+    background: radial-gradient(circle at 50% 18%, #241a55 0%, var(--bg1) 38%, var(--bg0) 100%);
+    overflow: hidden; box-shadow: inset 0 0 160px rgba(0,0,0,0.6); }
+  canvas { position: absolute; inset: 0; display: block; }
+
+  #hud { position: absolute; top: 0; left: 0; right: 0; padding: 12px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    pointer-events: none; z-index: 8; }
+  .hud-group { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+  .hud-box { background: rgba(10,12,30,0.62); backdrop-filter: blur(8px);
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 14px; padding: 7px 12px; pointer-events: none; }
+  #score-box .label { font-size: 10px; letter-spacing: 0.5px; color: rgba(255,255,255,0.55); }
+  #score-box .val { font-size: 22px; font-weight: 800; color: var(--gold);
+    text-shadow: 0 0 14px rgba(255,207,77,0.45); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #wpm-box { font-size: 11px; color: rgba(255,255,255,0.65); text-align: center; min-width: 58px; }
+  #wpm-box b { display: block; font-size: 18px; color: #7fd4ff; line-height: 1.1; }
+  #lives { display: flex; gap: 3px; font-size: 18px; line-height: 1; }
+  .heart { transition: transform .25s, opacity .25s; }
+  .heart.lost { opacity: 0.16; transform: scale(0.65); }
+
+  .icon-btn { background: rgba(10,12,30,0.65); border: 1px solid rgba(255,255,255,0.14); color:#fff;
+    width: 38px; height: 38px; border-radius: 12px; cursor: pointer; font-size: 17px;
+    display: inline-flex; align-items: center; justify-content: center; transition: transform .12s, background .15s; }
+  .icon-btn:hover { background: rgba(255,255,255,0.14); }
+  .icon-btn:active { transform: scale(0.94); }
+
+  #combo { position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+    font-size: 28px; font-weight: 900; color: var(--gold); opacity: 0; pointer-events: none; z-index: 6;
+    text-shadow: 0 0 20px rgba(255,207,77,0.8); white-space: nowrap; }
+  #wave-banner { position: absolute; top: 42%; left: 50%; transform: translateX(-50%) scale(0.6);
+    font-size: 42px; font-weight: 900; opacity: 0; pointer-events: none; z-index: 6; white-space: nowrap;
+    background: linear-gradient(90deg,#ffcf4d,#ff7eb3,#6c63ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+
+  #typebar { position: absolute; bottom: 0; left: 0; right: 0; z-index: 7; padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+    display: flex; justify-content: center; background: linear-gradient(transparent, rgba(5,7,15,0.95) 55%); }
+  #word-input { width: 100%; max-width: 460px; text-align: center; font-size: 21px; letter-spacing: 2px;
+    padding: 13px 18px; border-radius: 16px; outline: none; color: #fff; font-weight: 700;
+    background: rgba(255,255,255,0.07); border: 2px solid rgba(255,255,255,0.14);
+    transition: border-color .12s, box-shadow .12s; }
+  #word-input::placeholder { color: rgba(255,255,255,0.35); font-weight: 400; letter-spacing: 0.5px; }
+  #word-input:focus { border-color: var(--accent); box-shadow: 0 0 0 5px rgba(108,99,255,0.18); }
+  #word-input.hit { border-color: var(--green); box-shadow: 0 0 0 6px rgba(74,222,128,0.25); }
+  #word-input.miss { border-color: var(--red); box-shadow: 0 0 0 6px rgba(255,93,108,0.25); animation: shakeIn .3s; }
+  @keyframes shakeIn { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+
+  .overlay { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: rgba(5,7,15,0.84); backdrop-filter: blur(6px); }
+  .overlay.hidden { display: none; }
+  .logo { font-size: 58px; margin-bottom: 6px; filter: drop-shadow(0 6px 20px rgba(108,99,255,0.6));
+    animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%,100%{transform:translateY(0) rotate(-4deg)} 50%{transform:translateY(-12px) rotate(4deg)} }
+  h1 { font-size: 34px; font-weight: 900; margin-bottom: 6px;
+    background: linear-gradient(90deg,#ffcf4d,#ff7eb3,#6c63ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .sub { color: rgba(255,255,255,0.65); font-size: 15px; line-height: 1.7; margin-bottom: 20px; max-width: 400px; }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; margin-bottom:18px; font-size:13px; color:rgba(255,255,255,0.75); }
+  .legend span { display:flex; align-items:center; gap:5px; }
+  .pick-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; justify-content: center; }
+  .pick-label { width: 100%; font-size: 12px; color: rgba(255,255,255,0.45); margin-bottom: 2px; letter-spacing: 0.5px; }
+  .chip { background: rgba(255,255,255,0.07); border: 1.5px solid rgba(255,255,255,0.14); color: rgba(255,255,255,0.8);
+    border-radius: 12px; padding: 9px 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all .15s; font-family: inherit; }
+  .chip:hover { background: rgba(255,255,255,0.14); }
+  .chip.active { background: linear-gradient(135deg,var(--accent),#9d6bff); border-color: var(--accent);
+    color:#fff; box-shadow: 0 4px 18px rgba(108,99,255,0.45); }
+  .play-btn { margin-top: 14px; background: linear-gradient(135deg,#ffcf4d,#ff9d3d); color:#2a1500;
+    border: none; border-radius: 18px; padding: 15px 52px; font-size: 20px; font-weight: 900; cursor: pointer;
+    box-shadow: 0 8px 30px rgba(255,157,61,0.45); transition: transform .1s; font-family: inherit; }
+  .play-btn:hover { transform: scale(1.04); } .play-btn:active { transform: scale(0.97); }
+  .stats-grid { display: flex; gap: 20px; flex-wrap: wrap; justify-content: center; margin: 16px 0 4px; }
+  .stat .n { font-size: 28px; font-weight: 900; } .stat .t { font-size: 12px; color: rgba(255,255,255,0.5); }
+  .hint { font-size: 12px; color: rgba(255,255,255,0.4); margin-top: 14px; }
+
+  @media (max-width: 520px) {
+    #hud { padding: 10px 10px; gap: 5px; }
+    .hud-box { padding: 6px 9px; border-radius: 12px; }
+    #score-box .val { font-size: 19px; }
+    #wpm-box { min-width: 48px; }
+    #wpm-box b { font-size: 16px; }
+    #lives { font-size: 14px; gap: 1px; }
+    .icon-btn { width: 34px; height: 34px; font-size: 15px; border-radius: 10px; }
+    #word-input { font-size: 18px; padding: 12px 14px; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="frame">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <div class="hud-group">
+        <div class="hud-box" id="score-box"><div class="label">النقاط</div><div class="val" id="score">0</div></div>
+        <div class="hud-box" id="wpm-box">WPM<b id="wpm">0</b></div>
+      </div>
+
+      <div class="hud-group">
+        <div class="hud-box"><div id="lives"></div></div>
+        <button class="icon-btn" id="muteBtn" title="الصوت">🔊</button>
+        <button class="icon-btn" id="pauseBtn" title="إيقاف وإعدادات" style="display:none;">⚙️</button>
+      </div>
+    </div>
+
+    <div id="combo"></div>
+    <div id="wave-banner"></div>
+
+    <div id="typebar">
+      <input id="word-input" type="text" placeholder="اكتب الكلمة ثم Space" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled />
+    </div>
+
+    <div class="overlay" id="menu">
+      <div class="logo">🗡️📝</div>
+      <h1>قطّاع الكلمات</h1>
+      <p class="sub">كلمات تتساقط من السماء — اكتبها واضغط <b>Space</b> فيشقها السيف نصفين.</p>
+      <div class="legend">
+        <span>🟡 ذهبية = ×2 نقاط (أسرع)</span>
+        <span>💣 قنبلة = لا تكتبها!</span>
+        <span>🌊 موجات تتصاعد</span>
+      </div>
+      <div class="pick-row">
+        <div class="pick-label">اللغة</div>
+        <button class="chip active" data-lang="ar">عربي</button>
+        <button class="chip" data-lang="en">English</button>
+        <button class="chip" data-lang="mix">مزيج</button>
+      </div>
+      <div class="pick-row">
+        <div class="pick-label">البداية</div>
+        <button class="chip active" data-diff="easy">سهل</button>
+        <button class="chip" data-diff="mid">متوسط</button>
+        <button class="chip" data-diff="hard">صعب 🔥</button>
+      </div>
+      <button class="play-btn" id="startBtn">ابدأ اللعب</button>
+      <div class="hint">الكلمة التي تكتبها تتوهّج ذهبياً، والحروف الصحيحة تصير خضراء</div>
+    </div>
+
+    <div class="overlay hidden" id="gameover">
+      <div class="logo">🏆</div>
+      <h1>انتهت الجولة</h1>
+      <div class="stats-grid">
+        <div class="stat"><div class="n" id="f-score" style="color:var(--gold)">0</div><div class="t">نقاط</div></div>
+        <div class="stat"><div class="n" id="f-wave" style="color:#ff7eb3">1</div><div class="t">الموجة</div></div>
+        <div class="stat"><div class="n" id="f-wpm" style="color:#7fd4ff">0</div><div class="t">WPM</div></div>
+        <div class="stat"><div class="n" id="f-acc" style="color:var(--green)">0%</div><div class="t">الدقة</div></div>
+        <div class="stat"><div class="n" id="f-combo" style="color:var(--gold)">0</div><div class="t">أعلى كومبو</div></div>
+      </div>
+      <div class="hint" id="f-best"></div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+        <button class="play-btn" id="againBtn">العب مجدداً</button>
+        <button class="chip" id="exitBtn" style="padding:16px 30px; font-size:16px;">القائمة الرئيسية</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="pause">
+      <div class="logo">⚙️</div>
+      <h1>إيقاف مؤقت</h1>
+      <div class="pick-row">
+        <div class="pick-label">اللغة</div>
+        <button class="chip active" data-lang="ar">عربي</button>
+        <button class="chip" data-lang="en">English</button>
+        <button class="chip" data-lang="mix">مزيج</button>
+      </div>
+      <div class="pick-row" style="margin-bottom:18px;">
+        <div class="pick-label">الصوت</div>
+        <button class="chip active" id="sndOn">🔊 مفعّل</button>
+        <button class="chip" id="sndOff">🔇 صامت</button>
+      </div>
+      <button class="play-btn" id="resumeBtn">متابعة</button>
+      <button class="chip" id="quitBtn" style="margin-top:12px; padding:12px 30px;">إنهاء والخروج للقائمة</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+"use strict";
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const input = document.getElementById('word-input');
+
+let W = 0, H = 0, DPR = 1;
+const WALL = 14;
+function resize() {
+  const frame = document.getElementById('frame');
+  W = Math.max(280, frame.clientWidth);
+  H = Math.max(400, frame.clientHeight);
+  DPR = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize); resize();
+
+const WORDS_AR = ['بيت','شمس','قمر','باب','نور','قلم','ورد','عقل','حلم','بحر','نهر','جبل','كتاب','ماء','نار','ريح','صوت','لون','قلب','يوم','ليل','صبح','طريق','مدينة','سفر','عمل','فكر','علم','أمل','سلام','قوة','صبر','نجاح','وقت','نجم','غيم','مطر','زهر','شجر','طير','عين','يد','درب','حب','خير','صدق','وفاء','عزم','شوق','فجر'];
+const WORDS_EN = ['house','light','water','dream','cloud','river','stone','music','peace','power','smile','brave','quick','focus','learn','write','build','ocean','world','happy','sharp','swift','magic','dance','fresh','storm','flame','green','space','grace','pride','noble','sound','heart','craft','solve','think','speed','glory','frost','blaze','pearl','tiger','eagle','sword','quest','honor','unity'];
+const FRUIT_COLORS = [
+  {c:'#ff5d6c', f:'#ffe3a8'}, {c:'#ffd23f', f:'#fff6d6'}, {c:'#ff9d3d', f:'#ffd9a8'},
+  {c:'#9d6bff', f:'#e0d4ff'}, {c:'#2ec28a', f:'#ff6b8a'}, {c:'#e02d52', f:'#ffd0da'},
+  {c:'#6cc24a', f:'#e3f0c0'}, {c:'#ff8a7a', f:'#ffe0d0'}, {c:'#38bdf8', f:'#d6efff'}
+];
+function pickWord() {
+  const p = lang === 'ar' ? WORDS_AR : lang === 'en' ? WORDS_EN : WORDS_AR.concat(WORDS_EN);
+  return p[(Math.random() * p.length) | 0];
+}
+function pickColor() { return FRUIT_COLORS[(Math.random() * FRUIT_COLORS.length) | 0]; }
+
+const DIFF = {
+  easy: { speed: 0.55, interval: 2300, lives: 5 },
+  mid:  { speed: 0.80, interval: 1700, lives: 4 },
+  hard: { speed: 1.15, interval: 1200, lives: 3 }
+};
+let lang = 'ar', diff = 'easy';
+
+const Sound = (function () {
+  let ac = null, master = null, comp = null, reverb = null, wet = null, music = null, musicTimer = null, muted = false;
+  function build() {
+    if (ac) return;
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.9;
+    comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 3.5;
+    comp.attack.value = 0.003; comp.release.value = 0.25;
+    reverb = ac.createConvolver();
+    const len = ac.sampleRate * 1.4, imp = ac.createBuffer(2, len, ac.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = imp.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/len, 2.6);
+    }
+    reverb.buffer = imp;
+    wet = ac.createGain(); wet.gain.value = 0.18;
+    master.connect(comp); comp.connect(ac.destination);
+    master.connect(wet); wet.connect(reverb); reverb.connect(comp);
+  }
+  function ensure() { build(); if (ac.state === 'suspended') ac.resume(); return ac; }
+  function tone(freq, t0, dur, type, vol, target) {
+    const o = ac.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g).connect(target || master); o.start(t0); o.stop(t0 + dur + 0.02);
+    return o;
+  }
+  function noise(t0, dur) {
+    const buf = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random()*2-1) * (1 - i/d.length);
+    const s = ac.createBufferSource(); s.buffer = buf; return s;
+  }
+  function slice() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    const n = noise(t, 0.3);
+    const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.9;
+    bp.frequency.setValueAtTime(600, t); bp.frequency.exponentialRampToValueAtTime(5200, t + 0.16);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+    n.connect(bp).connect(g).connect(master); n.start(t); n.stop(t + 0.3);
+    const o = tone(2000, t, 0.18, 'triangle', 0.16); o.frequency.exponentialRampToValueAtTime(3400, t + 0.1);
+  }
+  function combo(n) {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    const root = 523.25 * Math.pow(1.0595, Math.min(n, 14));
+    [1, 1.5, 2].forEach((m, i) => tone(root * m, t + i*0.06, 0.5, 'sine', 0.16 - i*0.03));
+  }
+  function boom() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    const o = tone(120, t, 0.6, 'sine', 0.5); o.frequency.exponentialRampToValueAtTime(30, t + 0.5);
+    const n = noise(t, 0.5); const lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1200, t); lp.frequency.exponentialRampToValueAtTime(120, t + 0.4);
+    const g = ac.createGain(); g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    n.connect(lp).connect(g).connect(master); n.start(t); n.stop(t + 0.5);
+  }
+  function thud() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    const o = tone(200, t, 0.3, 'sawtooth', 0.28); o.frequency.exponentialRampToValueAtTime(70, t + 0.28);
+  }
+  function wrong() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    tone(180, t, 0.14, 'square', 0.12); tone(120, t + 0.06, 0.14, 'square', 0.1);
+  }
+  function wave() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    [392, 523, 659, 784].forEach((f, i) => tone(f, t + i*0.09, 0.4, 'triangle', 0.16));
+  }
+  function golden() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    [784, 988, 1318].forEach((f, i) => tone(f, t + i*0.05, 0.4, 'sine', 0.14));
+  }
+  function over() {
+    if (muted) return; ensure(); const t = ac.currentTime;
+    [523, 415, 330, 247].forEach((f, i) => tone(f, t + i*0.18, 0.5, 'triangle', 0.2));
+  }
+  function startMusic() {
+    if (musicTimer) return; ensure();
+    music = ac.createGain(); music.gain.value = muted ? 0 : 0.045; music.connect(master);
+    const bass = [130.8, 130.8, 174.6, 196.0];
+    const arp = [523.3, 659.3, 784.0, 659.3, 587.3, 698.5, 880.0, 698.5];
+    let step = 0;
+    musicTimer = setInterval(() => {
+      if (!ac) return; const t = ac.currentTime;
+      tone(arp[step % arp.length], t, 0.45, 'sine', 1, music);
+      if (step % 4 === 0) tone(bass[(step/4 | 0) % bass.length], t, 0.8, 'triangle', 0.7, music);
+      step++;
+    }, 300);
+  }
+  function stopMusic() { if (musicTimer) { clearInterval(musicTimer); musicTimer = null; } }
+  function setMute(m) { muted = m; if (music) music.gain.value = m ? 0 : 0.045; }
+  return { ensure, slice, combo, boom, thud, wrong, wave, golden, over, startMusic, stopMusic, setMute };
+})();
+
+let particles = [], slashes = [];
+function spawnJuice(x, y, color, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random()*Math.PI*2, sp = 1 + Math.random()*6;
+    particles.push({ x, y, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp - 2, r: 2 + Math.random()*4, life: 1, color });
+  }
+}
+function updateParticles() {
+  for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.18; p.life -= 0.022; p.r *= 0.985; }
+  particles = particles.filter(p => p.life > 0);
+}
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+function spawnSlash(x, y) { slashes.push({ x, y, ang: -0.6 - Math.random()*0.5, len: 160, life: 1 }); }
+function drawSlashes() {
+  for (const s of slashes) {
+    ctx.save(); ctx.globalAlpha = s.life*0.9; ctx.translate(s.x, s.y); ctx.rotate(s.ang);
+    const g = ctx.createLinearGradient(-s.len/2,0,s.len/2,0);
+    g.addColorStop(0,'rgba(255,255,255,0)'); g.addColorStop(0.5,'rgba(255,255,255,0.95)'); g.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 4*s.life; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-s.len/2,0); ctx.lineTo(s.len/2,0); ctx.stroke(); ctx.restore();
+    s.life -= 0.06;
+  }
+  slashes = slashes.filter(s => s.life > 0);
+}
+
+let items = [], halves = [];
+
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+
+class Item {
+  constructor() {
+    const roll = Math.random();
+    this.kind = roll < 0.13 ? 'bomb' : roll < 0.27 ? 'gold' : 'normal';
+    this.word = pickWord();
+    const col = pickColor();
+    this.skin = this.kind === 'gold' ? '#ffcf4d' : this.kind === 'bomb' ? '#2a2d3a' : col.c;
+    this.flesh = this.kind === 'gold' ? '#fff0b8' : col.f;
+    this.r = 32 + Math.random()*9;
+    this.x = WALL + this.r + Math.random()*(W - 2*WALL - 2*this.r);
+    this.y = -this.r - 48;
+    let base = DIFF[diff].speed * waveMul;
+    if (this.kind === 'gold') base *= 1.6;
+    this.vy = base * (0.85 + Math.random()*0.35);
+    this.vx = (Math.random()-0.5) * 1.2;
+    this.rot = Math.random()*Math.PI*2; this.vr = (Math.random()-0.5)*0.04;
+    this.typed = ''; this.target = false; this.alive = true; this.spawn = 1;
+    this.fuse = Math.random()*Math.PI*2;
+  }
+  update() {
+    this.y += this.vy; this.x += this.vx; this.rot += this.vr; this.fuse += 0.3;
+    if (this.spawn > 0) this.spawn -= 0.08;
+    if (this.x - this.r < WALL) { this.x = WALL + this.r; this.vx = Math.abs(this.vx); }
+    if (this.x + this.r > W - WALL) { this.x = W - WALL - this.r; this.vx = -Math.abs(this.vx); }
+    if (this.target) this.vy = Math.max(this.vy*0.97, DIFF[diff].speed*0.45);
+  }
+  draw() {
+    const grow = 1 - Math.max(0, this.spawn)*0.3;
+    ctx.save(); ctx.translate(this.x, this.y);
+    if (this.kind === 'gold') { ctx.shadowColor = '#ffcf4d'; ctx.shadowBlur = 24 + Math.sin(this.fuse)*5; }
+    else if (this.target) { ctx.shadowColor = '#ffcf4d'; ctx.shadowBlur = 22; }
+    else if (this.kind === 'bomb') { ctx.shadowColor = '#ff5d6c'; ctx.shadowBlur = 14; }
+    else { ctx.shadowColor = 'rgba(0,0,0,0.38)'; ctx.shadowBlur = 9; }
+    ctx.save(); ctx.rotate(this.rot);
+    if (this.kind === 'bomb') drawBomb(this.r*grow, this.fuse);
+    else drawFruit(this.r*grow, this.skin, this.flesh, this.kind === 'gold');
+    ctx.restore();
+    ctx.shadowBlur = 0;
+    drawLabel(this, grow);
+    ctx.restore();
+  }
+}
+
+function drawFruit(r, skin, flesh, gold) {
+  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fillStyle = skin; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-r*0.32,-r*0.34,r*0.28,r*0.16,-0.6,0,Math.PI*2);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+  if (gold) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0,0,r*0.7,0,Math.PI*2); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.ellipse(0,-r*0.95,r*0.22,r*0.12,-0.7,0,Math.PI*2); ctx.fillStyle='#4caf50'; ctx.fill();
+}
+function drawBomb(r, fuse) {
+  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fillStyle = '#2a2d3a'; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-r*0.3,-r*0.32,r*0.2,r*0.12,-0.6,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.25)'; ctx.fill();
+  ctx.strokeStyle = '#b0763a'; ctx.lineWidth = 3; ctx.beginPath();
+  ctx.moveTo(0,-r); ctx.quadraticCurveTo(r*0.4,-r*1.4, r*0.2,-r*1.7); ctx.stroke();
+  ctx.fillStyle = ['#ffcf4d','#ff7a3d','#fff'][(fuse*3|0)%3];
+  ctx.beginPath(); ctx.arc(r*0.2,-r*1.7, 3 + Math.sin(fuse*2)*1.5, 0, Math.PI*2); ctx.fill();
+}
+function drawLabel(it, grow) {
+  const word = it.word, isAr = /[؀-ۿ]/.test(word);
+  ctx.font = `800 15px ${isAr ? 'Tahoma' : 'Segoe UI'}, sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const ww = ctx.measureText(word).width, padX = 10, by = it.r*grow + 16;
+  roundRect(ctx, -ww/2-padX, by-13, ww+padX*2, 26, 13);
+  ctx.fillStyle = it.kind==='bomb' ? 'rgba(255,93,108,0.92)' : it.target ? 'rgba(255,207,77,0.95)' : 'rgba(10,12,30,0.82)';
+  ctx.fill();
+  if (it.typed && it.kind!=='bomb') {
+    const tw = ctx.measureText(it.typed).width; ctx.textAlign = 'left'; const sx = -ww/2;
+    ctx.fillStyle = '#4ade80'; ctx.fillText(it.typed, sx, by);
+    ctx.fillStyle = it.target ? '#2a1500' : '#fff'; ctx.fillText(word.slice(it.typed.length), sx+tw, by);
+    ctx.textAlign = 'center';
+  } else {
+    ctx.fillStyle = it.kind==='bomb' ? '#fff' : it.target ? '#2a1500' : 'rgba(255,255,255,0.94)';
+    ctx.fillText(word, 0, by);
+  }
+}
+
+class Half {
+  constructor(it, dir) {
+    this.x = it.x; this.y = it.y; this.r = it.r; this.skin = it.skin; this.flesh = it.flesh;
+    this.dir = dir; this.vx = dir*(2+Math.random()*2); this.vy = -2-Math.random()*2;
+    this.rot = 0; this.vr = dir*0.12; this.life = 1.6;
+  }
+  update() { this.x += this.vx; this.y += this.vy; this.vy += 0.4; this.rot += this.vr; this.life -= 0.012; }
+  draw() {
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, this.life));
+    ctx.translate(this.x, this.y); ctx.rotate(this.rot);
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 8;
+    ctx.beginPath();
+    if (this.dir < 0) ctx.arc(0,0,this.r,Math.PI/2,Math.PI*1.5); else ctx.arc(0,0,this.r,-Math.PI/2,Math.PI/2);
+    ctx.closePath(); ctx.clip();
+    ctx.beginPath(); ctx.arc(0,0,this.r,0,Math.PI*2); ctx.fillStyle=this.skin; ctx.fill();
+    ctx.beginPath(); ctx.arc(0,0,this.r*0.82,0,Math.PI*2); ctx.fillStyle=this.flesh; ctx.fill();
+    ctx.fillStyle='rgba(80,40,20,0.5)';
+    for (let i=0;i<5;i++){ const a=(this.dir<0?Math.PI/2:-Math.PI/2)+(i/4)*Math.PI*this.dir;
+      ctx.beginPath(); ctx.ellipse(Math.cos(a)*this.r*0.45,Math.sin(a)*this.r*0.45,2.5,4,a,0,Math.PI*2); ctx.fill(); }
+    ctx.restore();
+  }
+}
+
+function sliceItem(it) {
+  it.alive = false;
+  halves.push(new Half(it,-1)); halves.push(new Half(it,1));
+  spawnJuice(it.x, it.y, it.flesh, 18); spawnJuice(it.x, it.y, it.skin, 10);
+  spawnSlash(it.x, it.y);
+}
+
+let state = 'menu', score = 0, lives = 0, combo = 0, maxCombo = 0;
+let typedCount = 0, correctCount = 0, correctChars = 0, startTime = 0, wpm = 0;
+let spawnTimer = null, shake = 0, flash = 0, flashColor = '255,93,108';
+let wave = 1, waveMul = 1, waveTimer = 0, lastTs = 0;
+const comboEl = document.getElementById('combo');
+const waveEl = document.getElementById('wave-banner');
+
+function setLives(n) {
+  lives = n; const box = document.getElementById('lives'); box.innerHTML = '';
+  for (let i=0;i<DIFF[diff].lives;i++){ const s=document.createElement('span');
+    s.className='heart'+(i>=n?' lost':''); s.textContent='❤️'; box.appendChild(s); }
+}
+function scheduleSpawn() {
+  clearInterval(spawnTimer);
+  const iv = Math.max(600, DIFF[diff].interval / waveMul);
+  spawnTimer = setInterval(() => { if (state==='play') items.push(new Item()); }, iv);
+}
+function nextWave() {
+  wave++; waveMul = 1 + (wave-1)*0.18;
+  Sound.wave(); scheduleSpawn();
+  waveEl.textContent = '🌊 الموجة ' + wave;
+  waveEl.style.transition = 'none'; waveEl.style.opacity = '1'; waveEl.style.transform = 'translateX(-50%) scale(0.6)';
+  requestAnimationFrame(() => { waveEl.style.transition = 'all .8s cubic-bezier(.2,1.4,.4,1)';
+    waveEl.style.opacity = '0'; waveEl.style.transform = 'translateX(-50%) scale(1.3)'; });
+}
+
+function startGame() {
+  resize();
+  score=0; combo=0; maxCombo=0; typedCount=0; correctCount=0; correctChars=0; wpm=0;
+  wave=1; waveMul=1; waveTimer=0; lastTs=performance.now();
+  items=[]; halves=[]; particles=[]; slashes=[];
+  setLives(DIFF[diff].lives);
+  document.getElementById('score').textContent='0'; document.getElementById('wpm').textContent='0';
+  document.getElementById('menu').classList.add('hidden'); document.getElementById('gameover').classList.add('hidden');
+  input.disabled=false; input.value=''; input.focus();
+  state='play'; startTime=performance.now();
+  document.getElementById('pauseBtn').style.display='inline-flex';
+  Sound.ensure(); Sound.startMusic(); scheduleSpawn();
+  items.push(new Item());
+}
+let pauseStart = 0;
+function syncLangChips() {
+  document.querySelectorAll('[data-lang]').forEach(x => x.classList.toggle('active', x.dataset.lang === lang));
+}
+function pauseGame() {
+  if (state!=='play') return;
+  state='paused'; pauseStart=performance.now();
+  clearInterval(spawnTimer); Sound.stopMusic();
+  syncLangChips();
+  document.getElementById('pause').classList.remove('hidden');
+}
+function resumeGame() {
+  if (state!=='paused') return;
+  startTime += performance.now() - pauseStart;
+  lastTs = performance.now();
+  state='play';
+  document.getElementById('pause').classList.add('hidden');
+  Sound.startMusic(); scheduleSpawn(); input.focus();
+}
+function toMenu() {
+  state='menu'; clearInterval(spawnTimer); Sound.stopMusic(); input.disabled=true;
+  items=[]; halves=[]; particles=[]; slashes=[];
+  syncLangChips();
+  document.getElementById('pause').classList.add('hidden');
+  document.getElementById('gameover').classList.add('hidden');
+  document.getElementById('pauseBtn').style.display='none';
+  document.getElementById('menu').classList.remove('hidden');
+}
+function loseLife(it) {
+  setLives(lives-1); combo=0; shake=16; flash=10; flashColor='255,93,108';
+  spawnJuice(it.x, H-84, it.skin, 14); Sound.thud();
+  if (lives<=0) endGame();
+}
+function bombHit(it) {
+  it.alive=false; combo=0; setLives(lives-1); shake=26; flash=16; flashColor='255,93,108';
+  spawnJuice(it.x, it.y, '#ff7a3d', 30); spawnJuice(it.x, it.y, '#333', 20);
+  Sound.boom();
+  if (lives<=0) endGame();
+}
+function endGame() {
+  state='over'; clearInterval(spawnTimer); input.disabled=true;
+  document.getElementById('pauseBtn').style.display='none';
+  Sound.stopMusic(); Sound.over();
+  const acc = typedCount>0 ? Math.round(correctCount/typedCount*100) : 0;
+  document.getElementById('f-score').textContent=score;
+  document.getElementById('f-wave').textContent=wave;
+  document.getElementById('f-wpm').textContent=wpm;
+  document.getElementById('f-acc').textContent=acc+'%';
+  document.getElementById('f-combo').textContent=maxCombo;
+  document.getElementById('gameover').classList.remove('hidden');
+  try {
+    let best=+(localStorage.getItem('wordSlashBest')||0);
+    if (score>best){ localStorage.setItem('wordSlashBest',score); document.getElementById('f-best').textContent='🏅 رقم قياسي جديد!'; }
+    else document.getElementById('f-best').textContent='أفضل نتيجة: '+best;
+  } catch (e) { document.getElementById('f-best').textContent=''; }
+}
+function showCombo() {
+  if (combo<2) return;
+  comboEl.textContent='كومبو ×'+combo+' 🔥';
+  comboEl.style.transition='none'; comboEl.style.opacity='1'; comboEl.style.transform='translateX(-50%) scale(1.3)';
+  requestAnimationFrame(()=>{ comboEl.style.transition='all .5s ease-out'; comboEl.style.opacity='0';
+    comboEl.style.transform='translateX(-50%) scale(1) translateY(-20px)'; });
+}
+
+function refreshTargets() {
+  const val = input.value.trim();
+  items.forEach(f => { f.target=false; f.typed=''; });
+  let best=null;
+  if (val) {
+    const m = items.filter(f => f.alive && f.kind!=='bomb' && f.word.startsWith(val));
+    if (m.length) { m.sort((a,b)=>b.y-a.y); best=m[0]; best.target=true; best.typed=val; }
+  }
+  if (val && !best) input.classList.add('miss'); else input.classList.remove('miss');
+}
+function submitWord() {
+  const val = input.value.trim(); if (!val) return;
+  typedCount++;
+  const bomb = items.filter(f=>f.alive && f.kind==='bomb' && f.word===val).sort((a,b)=>b.y-a.y)[0];
+  const fruit = items.filter(f=>f.alive && f.kind!=='bomb' && f.word===val).sort((a,b)=>b.y-a.y)[0];
+  if (fruit) {
+    correctCount++; correctChars += fruit.word.length; combo++; if (combo>maxCombo) maxCombo=combo;
+    const mult = fruit.kind==='gold' ? 2 : 1;
+    score += (10 + (combo-1)*5) * mult;
+    document.getElementById('score').textContent=score;
+    sliceItem(fruit);
+    if (fruit.kind==='gold') Sound.golden(); else Sound.slice();
+    flash=5; flashColor='74,222,128';
+    input.classList.add('hit'); setTimeout(()=>input.classList.remove('hit'),200);
+    if (combo>=2){ Sound.combo(combo); showCombo(); }
+  } else if (bomb) {
+    bombHit(bomb);
+    input.classList.add('miss'); setTimeout(()=>input.classList.remove('miss'),250);
+  } else {
+    combo=0; Sound.wrong();
+    input.classList.add('miss'); setTimeout(()=>input.classList.remove('miss'),250);
+  }
+  input.value=''; items.forEach(f=>{ f.target=false; f.typed=''; });
+}
+input.addEventListener('input', refreshTargets);
+input.addEventListener('keydown', e => { if (e.key===' '||e.key==='Enter'){ e.preventDefault(); submitWord(); } });
+
+function drawWalls() {
+  const g = ctx.createLinearGradient(0,0,WALL,0);
+  g.addColorStop(0,'rgba(108,99,255,0.5)'); g.addColorStop(1,'rgba(108,99,255,0)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,WALL,H);
+  const g2 = ctx.createLinearGradient(W,0,W-WALL,0);
+  g2.addColorStop(0,'rgba(108,99,255,0.5)'); g2.addColorStop(1,'rgba(108,99,255,0)');
+  ctx.fillStyle=g2; ctx.fillRect(W-WALL,0,WALL,H);
+}
+function frame(ts) {
+  const dt = lastTs ? Math.min(ts - lastTs, 100) : 16;
+  lastTs = ts;
+  ctx.clearRect(0,0,W,H);
+  ctx.save();
+  if (shake>0){ ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake); shake-=1; }
+
+  const dangerY = H - 84;
+  if (state==='play') {
+    waveTimer += dt;
+    if (waveTimer > 22000) { waveTimer = 0; nextWave(); }
+    for (const f of items) f.update();
+    for (const f of items) {
+      if (f.alive && f.y - f.r > dangerY) {
+        f.alive=false;
+        if (f.kind!=='bomb') loseLife(f);
+      }
+    }
+    items = items.filter(f=>f.alive);
+    for (const h of halves) h.update();
+    halves = halves.filter(h=>h.life>0 && h.y<H+80);
+    updateParticles();
+    const mins=(performance.now()-startTime)/60000;
+    if (mins>0.02){ wpm=Math.round((correctChars/5)/mins); document.getElementById('wpm').textContent=wpm; }
+  }
+
+  if (state==='play') {
+    drawWalls();
+    ctx.save(); ctx.strokeStyle='rgba(255,93,108,0.35)'; ctx.lineWidth=2; ctx.setLineDash([10,10]);
+    ctx.beginPath(); ctx.moveTo(0,dangerY); ctx.lineTo(W,dangerY); ctx.stroke(); ctx.restore();
+  }
+  for (const h of halves) h.draw();
+  for (const f of items) f.draw();
+  drawParticles(); drawSlashes();
+  ctx.restore();
+
+  if (flash>0){ ctx.fillStyle='rgba('+flashColor+','+Math.min(0.3,flash/12)+')'; ctx.fillRect(0,0,W,H); flash-=1; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.querySelectorAll('[data-lang]').forEach(b => b.addEventListener('click', () => {
+  lang = b.dataset.lang;
+  syncLangChips();
+}));
+document.querySelectorAll('[data-diff]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-diff]').forEach(x=>x.classList.remove('active')); b.classList.add('active'); diff=b.dataset.diff;
+}));
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('againBtn').addEventListener('click', startGame);
+document.getElementById('exitBtn').addEventListener('click', toMenu);
+document.getElementById('pauseBtn').addEventListener('click', pauseGame);
+document.getElementById('resumeBtn').addEventListener('click', resumeGame);
+document.getElementById('quitBtn').addEventListener('click', toMenu);
+
+let muted=false;
+function syncMute() {
+  Sound.setMute(muted);
+  document.getElementById('muteBtn').textContent = muted ? '🔇' : '🔊';
+  document.getElementById('sndOn').classList.toggle('active', !muted);
+  document.getElementById('sndOff').classList.toggle('active', muted);
+}
+document.getElementById('muteBtn').addEventListener('click', () => { muted=!muted; syncMute(); });
+document.getElementById('sndOn').addEventListener('click', () => { muted=false; syncMute(); });
+document.getElementById('sndOff').addEventListener('click', () => { muted=true; syncMute(); });
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (state==='play') pauseGame(); else if (state==='paused') resumeGame(); }
+});
+document.getElementById('frame').addEventListener('click', () => { if (state==='play') input.focus(); });
+
+})();
+</script>
+</body>
+</html>
